@@ -61,6 +61,21 @@ export async function registerRoutes(
     res.status(200).send(base64Response);
   });
 
+
+  app.get("/api/whatsapp/flow", (req, res) => {
+    const response = {
+      version: "1.0",
+      data: {},
+    };
+
+    const base64Response = Buffer.from(JSON.stringify(response)).toString(
+      "base64"
+    );
+
+    res.setHeader("Content-Type", "text/plain");
+    res.status(200).send(base64Response);
+  });
+
   app.get("/api/users/all", async (req, res) => {
     try {
       const users = await mongodb.User.find(
