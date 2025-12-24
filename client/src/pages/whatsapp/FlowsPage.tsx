@@ -137,6 +137,7 @@ const API_BASE = 'https://graph.facebook.com/v18.0';
 const BEARER_TOKEN = 'EAAO1YPeIbdABQH1TresAdKODLNRGydKZBByQHNNKXsZASpIV5lZAD6MLMGdgL8t3rHGhlZBr089UfdURhsQJTd9aZCsbbGeFSsZAhZAAholXOt5z88zGHxfwNfx0wIEuWSpglj95e5ZAK5u4DlytGbWT6OqNxq4bEuNxAjtAYxnoMVXhAQIWZBo1ZCk77rgvdGkgZDZD';
 const WABA_ID = '3646219455517188';
 
+
 export default function WhatsAppFlowManager() {
   const [flows, setFlows] = useState<Flow[]>([]);
   const [selectedFlow, setSelectedFlow] = useState<FlowDetail | null>(null);

@@ -47,6 +47,20 @@ export async function registerRoutes(
     res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
   });
 
+  app.post("/api/whatsapp/flow", (req, res) => {
+    const response = {
+      version: "1.0",
+      data: {},
+    };
+
+    const base64Response = Buffer.from(JSON.stringify(response)).toString(
+      "base64"
+    );
+
+    res.setHeader("Content-Type", "text/plain");
+    res.status(200).send(base64Response);
+  });
+
   app.get("/api/users/all", async (req, res) => {
     try {
       const users = await mongodb.User.find(
@@ -1407,176 +1421,195 @@ export async function registerRoutes(
   });
 
   async function sendTemplateToMeta(templateData: {
-  name: string;
-  category: string;
-  language: string;
-  components: any[];
-}) {
-  const { name, category, language, components } = templateData;
+    name: string;
+    category: string;
+    language: string;
+    components: any[];
+  }) {
+    const { name, category, language, components } = templateData;
 
-  const WABA_ID = process.env.WABA_ID;
-  const ACCESS_TOKEN = process.env.SYSTEM_USER_TOKEN_META;
+    const WABA_ID = process.env.WABA_ID;
+    const ACCESS_TOKEN = process.env.SYSTEM_USER_TOKEN_META;
 
-  if (!WABA_ID || !ACCESS_TOKEN) {
-    throw new Error("Missing WABA_ID or WHATSAPP_ACCESS_TOKEN in environment");
-  }
-
-  const response = await fetch(
-    `https://graph.facebook.com/v21.0/${WABA_ID}/message_templates`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${ACCESS_TOKEN}`,
-      },
-      body: JSON.stringify({
-        name,
-        category: category.toUpperCase(), // "MARKETING", "UTILITY", "AUTHENTICATION"
-        language,
-        components,
-      }),
+    if (!WABA_ID || !ACCESS_TOKEN) {
+      throw new Error(
+        "Missing WABA_ID or WHATSAPP_ACCESS_TOKEN in environment"
+      );
     }
-  );
 
-  const result = await response.json();
-
-  if (!response.ok) {
-    console.error("Meta API error:", result);
-    throw new Error(
-      result.error?.message ||
-      result.error?.error_user_msg ||
-      "Failed to submit template to WhatsApp"
+    const response = await fetch(
+      `https://graph.facebook.com/v21.0/${WABA_ID}/message_templates`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${ACCESS_TOKEN}`,
+        },
+        body: JSON.stringify({
+          name,
+          category: category.toUpperCase(), // "MARKETING", "UTILITY", "AUTHENTICATION"
+          language,
+          components,
+        }),
+      }
     );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      console.error("Meta API error:", result);
+      throw new Error(
+        result.error?.message ||
+          result.error?.error_user_msg ||
+          "Failed to submit template to WhatsApp"
+      );
+    }
+
+    return result;
   }
 
-  return result;
-}
-
-// In your /api/templates route
-app.post("/api/templates", async (req, res) => {
-  try {
-    const parsed = insertTemplateSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return res.status(400).json({
-        message: "Invalid template data",
-        errors: parsed.error.errors,
-      });
-    }
-
-    const data = parsed.data as any;
-
-    // Normalize name
-    const templateName = data.name
-      .toLowerCase()
-      .replace(/[^a-z0-9_]/g, "_")
-      .substring(0, 512);
-
-    const components: any[] = [];
-
-    // Header
-    if (data.headerType === "text" && data.headerText) {
-      components.push({
-        type: "HEADER",
-        format: "TEXT",
-        text: data.headerText,
-      });
-    }
-    // Note: Other media types require pre-uploaded media IDs (not handled here)
-
-    // Body (required)
-    components.push({
-      type: "BODY",
-      text: data.content,
-    });
-
-    // Footer (optional)
-    if (data.footer) {
-      components.push({
-        type: "FOOTER",
-        text: data.footer,
-      });
-    }
-
-    // Buttons (optional, max 3)
-    if (data.buttons && data.buttons.length > 0) {
-      const validButtons = data.buttons
-        .filter((btn: any) => btn.type && btn.text?.trim())
-        .slice(0, 3)
-        .map((btn: any) => {
-          if (btn.type === "url") {
-            return {
-              type: "URL",
-              text: btn.text.trim(),
-              url: btn.url?.trim() || "https://{{1}}",
-            };
-          } else if (btn.type === "phone_number") {
-            return {
-              type: "PHONE_NUMBER",
-              text: btn.text.trim(),
-              phone_number: btn.phone_number?.trim() || "+1234567890",
-            };
-          } else {
-            return {
-              type: "QUICK_REPLY",
-              text: btn.text.trim(),
-            };
-          }
-        });
-
-      if (validButtons.length > 0) {
-        components.push({
-          type: "BUTTONS",
-          buttons: validButtons,
+  // In your /api/templates route
+  app.post("/api/templates", async (req, res) => {
+    try {
+      const parsed = insertTemplateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({
+          message: "Invalid template data",
+          errors: parsed.error.errors,
         });
       }
-    }
 
-    // Save to DB
-    const now = new Date().toISOString();
-    const adminId = data.adminId || "unknown_admin";
-    const newTemplate: any = {
-      id: randomUUID(),
-      ...data,
-      name: templateName,
-      status: "submitting",
-      adminId,
-      createdAt: now,
-      updatedAt: now,
-    };
+      const data = parsed.data as any;
 
-    await storage.createTemplate(newTemplate);
+      // Normalize name
+      const templateName = data.name
+        .toLowerCase()
+        .replace(/[^a-z0-9_]/g, "_")
+        .substring(0, 512);
 
-    // Send to Meta
-    try {
-      const metaResponse = await sendTemplateToMeta({
+      const components: any[] = [];
+
+      // Header
+      if (data.headerType === "text" && data.headerText) {
+        components.push({
+          type: "HEADER",
+          format: "TEXT",
+          text: data.headerText,
+        });
+      }
+      // Note: Other media types require pre-uploaded media IDs (not handled here)
+
+      // Body (required)
+      components.push({
+        type: "BODY",
+        text: data.content,
+      });
+
+      // Footer (optional)
+      if (data.footer) {
+        components.push({
+          type: "FOOTER",
+          text: data.footer,
+        });
+      }
+
+      // Buttons (optional, max 3)
+      if (data.buttons && data.buttons.length > 0) {
+        const validButtons = data.buttons
+          .filter((btn: any) => btn.type && btn.text?.trim())
+          .slice(0, 3)
+          .map((btn: any) => {
+            if (btn.type === "url") {
+              return {
+                type: "URL",
+                text: btn.text.trim(),
+                url: btn.url?.trim() || "https://{{1}}",
+              };
+            } else if (btn.type === "phone_number") {
+              return {
+                type: "PHONE_NUMBER",
+                text: btn.text.trim(),
+                phone_number: btn.phone_number?.trim() || "+1234567890",
+              };
+            } else {
+              return {
+                type: "QUICK_REPLY",
+                text: btn.text.trim(),
+              };
+            }
+          });
+
+        if (validButtons.length > 0) {
+          components.push({
+            type: "BUTTONS",
+            buttons: validButtons,
+          });
+        }
+      }
+
+      // Save to DB
+      const now = new Date().toISOString();
+      const adminId = data.adminId || "unknown_admin";
+      const newTemplate: any = {
+        id: randomUUID(),
+        ...data,
         name: templateName,
-        category: data.category,
-        language: data.language || "en_US",
-        components,
-      });
+        status: "submitting",
+        adminId,
+        createdAt: now,
+        updatedAt: now,
+      };
 
-      await mongodb.updateOne("templates", { id: newTemplate.id }, {
-        $set: { status: "submitted", metaResponse, updatedAt: new Date().toISOString() }
-      });
+      await storage.createTemplate(newTemplate);
 
-      return res.status(201).json({ ...newTemplate, metaResponse });
-    } catch (metaError: any) {
-      await mongodb.updateOne("templates", { id: newTemplate.id }, {
-        $set: { status: "submission_failed", error: metaError.message, updatedAt: new Date().toISOString() }
-      });
+      // Send to Meta
+      try {
+        const metaResponse = await sendTemplateToMeta({
+          name: templateName,
+          category: data.category,
+          language: data.language || "en_US",
+          components,
+        });
 
-      return res.status(201).json({
-        ...newTemplate,
-        submissionError: metaError.message,
-        status: "submission_failed",
-      });
+        await mongodb.updateOne(
+          "templates",
+          { id: newTemplate.id },
+          {
+            $set: {
+              status: "submitted",
+              metaResponse,
+              updatedAt: new Date().toISOString(),
+            },
+          }
+        );
+
+        return res.status(201).json({ ...newTemplate, metaResponse });
+      } catch (metaError: any) {
+        await mongodb.updateOne(
+          "templates",
+          { id: newTemplate.id },
+          {
+            $set: {
+              status: "submission_failed",
+              error: metaError.message,
+              updatedAt: new Date().toISOString(),
+            },
+          }
+        );
+
+        return res.status(201).json({
+          ...newTemplate,
+          submissionError: metaError.message,
+          status: "submission_failed",
+        });
+      }
+    } catch (error: any) {
+      console.error("Template creation error:", error);
+      return res
+        .status(500)
+        .json({ message: "Failed to create template", error: error.message });
     }
-  } catch (error: any) {
-    console.error("Template creation error:", error);
-    return res.status(500).json({ message: "Failed to create template", error: error.message });
-  }
-});
-
+  });
 
   app.put("/api/templates/:id", async (req, res) => {
     try {

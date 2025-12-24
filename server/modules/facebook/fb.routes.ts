@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import * as controller from './fb.controller';
 import FlowLog from './flow.model.ts'
+
 const router = Router();
+
 
 router.post('/forms/sync', controller.syncForms);
 router.get('/forms', controller.listForms);
@@ -9,6 +11,23 @@ router.get('/forms/:id', controller.getForm);
 router.post('/forms/:formId/:userId/sync-leads', controller.syncLeads);
 router.get('/leads', controller.listLeads);
 router.get('/leads/:id', controller.getLead);
+
+
+router.post("/flow", (req, res) => {
+  const response = {
+    version: "1.0",
+    data: {}
+  };
+
+  console.log("Received Flow Request:", req.body);
+  
+  const base64Response = Buffer
+    .from(JSON.stringify(response))
+    .toString("base64");
+
+  res.setHeader("Content-Type", "text/plain");
+  res.status(200).send(base64Response);
+});
 
 router.post("/flow-handler", async (req, res) => {
   try {
@@ -58,6 +77,8 @@ router.post("/flow-handler", async (req, res) => {
     });
   }
 });
+
+
 
 
 export default router;
