@@ -331,7 +331,7 @@ export default function ManageTemplates() {
               )}
               Sync META Templates
             </Button>
-            <Button
+            {/* <Button
               onClick={() => {
                 resetForm();
                 setIsAddDialogOpen(true);
@@ -339,7 +339,7 @@ export default function ManageTemplates() {
             >
               <Plus className="mr-2 h-4 w-4" />
               Create Template
-            </Button>
+            </Button> */}
           </div>
         </div>
 

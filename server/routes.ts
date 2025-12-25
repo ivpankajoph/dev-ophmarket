@@ -39,12 +39,78 @@ import flowHandler from "./modules/facebook/fb.routes.ts";
 import { appendErrors } from "react-hook-form";
 import { getIntegrationKey } from "./helper/getIntegrationKey.ts";
 import { randomUUID } from "crypto";
+import axios from "axios";
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
   app.get("/api/health", (req, res) => {
     res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
+  });
+
+  app.get("/api/fblead/webhook", (req, res) => {
+    const mode = req.query["hub.mode"];
+    const token = req.query["hub.verify_token"];
+    const challenge = req.query["hub.challenge"];
+
+    console.log("🔎 FB Verify:", req.query);
+
+    if (mode === "subscribe" && token === process.env.FB_LEAD_VERIFY_TOKEN) {
+      return res.status(200).send(challenge);
+    }
+
+    return res.sendStatus(403);
+  });
+
+  async function fetchLeadDetails(leadgenId: string) {
+    try {
+      const { data } = await axios.get(
+        `https://graph.facebook.com/v19.0/${leadgenId}`,
+        {
+          params: {
+            access_token: process.env.FB_PAGE_ACCESS_TOKEN,
+            fields: "created_time,ad_id,ad_name,form_id,field_data",
+          },
+        }
+      );
+
+      return data;
+    } catch (err: any) {
+      console.error("❌ Lead fetch failed:", err.response?.data || err.message);
+      throw err;
+    }
+  }
+
+  app.post("/api/fblead/webhook", async (req, res) => {
+    res.sendStatus(200);
+
+    try {
+      console.log("📩 FB Lead Payload:", JSON.stringify(req.body, null, 2));
+
+      for (const entry of req.body.entry ?? []) {
+        for (const change of entry.changes ?? []) {
+          const leadgenId = change.value?.leadgen_id;
+          if (!leadgenId) continue;
+
+          console.log("🆔 Lead ID:", leadgenId);
+
+          const lead = await fetchLeadDetails(leadgenId);
+
+          const normalized = Object.fromEntries(
+            lead.field_data.map((f: any) => [f.name, f.values?.[0]])
+          );
+
+          console.log("✅ Normalized Lead:", normalized);
+
+          // TODO:
+          // - check duplicate
+          // - save DB
+          // - trigger WhatsApp automation
+        }
+      }
+    } catch (err) {
+      console.error("🔥 Webhook error:", err);
+    }
   });
 
   app.post("/api/whatsapp/flow", (req, res) => {
@@ -60,7 +126,6 @@ export async function registerRoutes(
     res.setHeader("Content-Type", "text/plain");
     res.status(200).send(base64Response);
   });
-
 
   app.get("/api/whatsapp/flow", (req, res) => {
     const response = {
@@ -2388,6 +2453,7 @@ export async function registerRoutes(
   app.use("/api/integrations", integrationRoutes);
   app.use("/api/automation", automationRoutes);
   app.use("/api/flow", flowHandler);
+
   app.get("/api/chats/whatsapp-leads", async (req, res) => {
     try {
       const allChats = await storage.getChats();

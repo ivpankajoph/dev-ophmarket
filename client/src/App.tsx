@@ -1,4 +1,3 @@
-
 import { Switch, Route, useLocation, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -82,6 +81,7 @@ import ContactUsageDetail from "./pages/ContactUsageDetails";
 import AiUsageDashboard from "./pages/AiUsageDashboard";
 import UserManagementDashboard from "./pages/UserManagementDashboard";
 import Register from "./pages/Register";
+import WhatsAppFlowBuilder from "./pages/CreateFlow";
 function ProtectedRoute({
   component: Component,
 }: {
@@ -316,7 +316,6 @@ function Router() {
         {() => <ProtectedRoute component={AiUsageDashboard} />}
       </Route>
 
-
       <Route path="/contactusagedashboard">
         {() => <ProtectedRoute component={ContactUsageDetail} />}
       </Route>
@@ -329,12 +328,16 @@ function Router() {
         {() => <ProtectedRoute component={UserManagementDashboard} />}
       </Route>
 
+      <Route path="/create-flow">
+        {() => <ProtectedRoute component={WhatsAppFlowBuilder} />}
+      </Route>
       <Route path="/register">
         {() => {
           const { isAuthenticated } = useAuth();
           return isAuthenticated ? <Redirect to="/" /> : <Register />;
         }}
       </Route>
+
       <Route component={NotFound} />
     </Switch>
   );
